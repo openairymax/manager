@@ -44,6 +44,9 @@ class BenchmarkResult:
     max_time_ms: float
     ops_per_second: float
     std_dev_ms: Optional[float] = None
+    # O-40：以真实执行结果判定成功与否，失败不再伪造为成功
+    success: bool = True
+    error: Optional[str] = None
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -54,7 +57,9 @@ class BenchmarkResult:
             "min_time_ms": self.min_time_ms,
             "max_time_ms": self.max_time_ms,
             "ops_per_second": self.ops_per_second,
-            "std_dev_ms": self.std_dev_ms
+            "std_dev_ms": self.std_dev_ms,
+            "success": self.success,
+            "error": self.error,
         }
 
 
@@ -91,30 +96,45 @@ class PerformanceBenchmark:
         """
         self.log(f"开始测量: {name}")
 
-        # 预热
+        errors: List[str] = []
+
+        # 预热（失败则如实记录，不再静默忽略）
         self.log(f"预热 {warmup} 次...")
         for _ in range(warmup):
-            func()
+            try:
+                func()
+            except Exception as exc:  # noqa: BLE001 - 需如实记录真实失败
+                errors.append(f"预热失败: {exc}")
+                break
 
-        # 实际测量
+        # 实际测量：逐次执行并记录真实异常，success 由实际结果判定
         self.log(f"执行 {iterations} 次测量...")
         times_ms: List[float] = []
-        for _ in range(iterations):
-            start = time.perf_counter()
-            func()
-            end = time.perf_counter()
-            times_ms.append((end - start) * 1000)
+        if not errors:
+            for _ in range(iterations):
+                start = time.perf_counter()
+                try:
+                    func()
+                except Exception as exc:  # noqa: BLE001
+                    if len(errors) < 1:
+                        errors.append(f"执行失败: {exc}")
+                    continue
+                end = time.perf_counter()
+                times_ms.append((end - start) * 1000)
 
-        # 计算统计
-        total_time = sum(times_ms)
-        avg_time = total_time / iterations
-        min_time = min(times_ms)
-        max_time = max(times_ms)
-        ops_per_second = 1000 / avg_time if avg_time > 0 else 0
-
-        # 计算标准差
-        variance = sum((t - avg_time) ** 2 for t in times_ms) / iterations
-        std_dev = variance ** 0.5
+        success = not errors
+        actual_iterations = len(times_ms)
+        if times_ms:
+            total_time = sum(times_ms)
+            avg_time = total_time / actual_iterations
+            min_time = min(times_ms)
+            max_time = max(times_ms)
+            ops_per_second = 1000 / avg_time if avg_time > 0 else 0
+            variance = sum((t - avg_time) ** 2 for t in times_ms) / actual_iterations
+            std_dev = variance ** 0.5
+        else:
+            total_time = avg_time = min_time = max_time = 0.0
+            ops_per_second = std_dev = 0.0
 
         result = BenchmarkResult(
             name=name,
@@ -124,13 +144,36 @@ class PerformanceBenchmark:
             min_time_ms=min_time,
             max_time_ms=max_time,
             ops_per_second=ops_per_second,
-            std_dev_ms=std_dev
+            std_dev_ms=std_dev,
+            success=success,
+            error=errors[0] if errors else None,
         )
 
         self.results.append(result)
-        self.log(f"完成: 平均 {avg_time:.4f}ms, {ops_per_second:.2f} ops/s")
+        if success:
+            self.log(f"完成: 平均 {avg_time:.4f}ms, {ops_per_second:.2f} ops/s")
+        else:
+            self.log(f"失败: {result.error}")
 
         return result
+
+    def record_failure(self, name: str, error: Exception) -> None:
+        """记录一个在测量开始前就失败的基准项（如服务不可达）。"""
+        self.results.append(
+            BenchmarkResult(
+                name=name,
+                iterations=0,
+                total_time_ms=0.0,
+                avg_time_ms=0.0,
+                min_time_ms=0.0,
+                max_time_ms=0.0,
+                ops_per_second=0.0,
+                std_dev_ms=0.0,
+                success=False,
+                error=str(error),
+            )
+        )
+        self.log(f"失败: {name}: {error}")
 
     def print_summary(self) -> None:
         """打印测试摘要"""
@@ -157,6 +200,9 @@ class PerformanceBenchmark:
         print("\n性能评级:")
 
         for r in self.results:
+            if not r.success:
+                print(f"  {r.name}: 失败 ({r.error})")
+                continue
             if r.avg_time_ms < 1.0:
                 rating = "🟢 优秀"
             elif r.avg_time_ms < 10.0:
@@ -184,36 +230,28 @@ class PerformanceBenchmark:
         print(f"\n结果已保存到: {filepath}")
 
 
-def create_mock_api():
-    """创建Mock API客户端"""
-    class MockAPI:
-        def __init__(self):
-            self.call_count = 0
+def create_api_client(endpoint: Optional[str] = None):
+    """创建真实 APIClient（AgentRT SDK）。
 
-        def post(self, endpoint: str, data: Any = None) -> Dict[str, Any]:
-            self.call_count += 1
-            return {"success": True, "data": {"id": f"mock_{self.call_count}"}}
+    O-40：基准测试不再使用恒返回成功的 Mock；必须对真实服务执行请求。
+    SDK 不可用或端点非法时显式抛错，由调用方如实记录失败。
+    """
+    from agentrt.client import Client, ClientConfig
 
-        def get(self, endpoint: str) -> Dict[str, Any]:
-            self.call_count += 1
-            return {"success": True, "data": {"id": f"mock_{self.call_count}"}}
-
-        def delete(self, endpoint: str) -> Dict[str, Any]:
-            self.call_count += 1
-            return {"success": True}
-
-        def put(self, endpoint: str, data: Any = None) -> Dict[str, Any]:
-            self.call_count += 1
-            return {"success": True, "data": {"id": f"mock_{self.call_count}"}}
-
-    return MockAPI()
+    config = ClientConfig()
+    if endpoint:
+        config.endpoint = endpoint
+    config.validate()
+    return Client(config)
 
 
-def benchmark_task_manager(benchmark: PerformanceBenchmark, iterations: int) -> None:
+def benchmark_task_manager(
+    benchmark: PerformanceBenchmark, iterations: int, endpoint: Optional[str] = None
+) -> None:
     """测试任务管理器性能"""
     from agentrt.modules.task.manager import TaskManager
 
-    api = create_mock_api()
+    api = create_api_client(endpoint)
     manager = TaskManager(api)
 
     # 测试任务提交
@@ -238,11 +276,13 @@ def benchmark_task_manager(benchmark: PerformanceBenchmark, iterations: int) -> 
     )
 
 
-def benchmark_session_manager(benchmark: PerformanceBenchmark, iterations: int) -> None:
+def benchmark_session_manager(
+    benchmark: PerformanceBenchmark, iterations: int, endpoint: Optional[str] = None
+) -> None:
     """测试会话管理器性能"""
     from agentrt.modules.session.manager import SessionManager
 
-    api = create_mock_api()
+    api = create_api_client(endpoint)
     manager = SessionManager(api)
 
     # 测试会话创建
@@ -267,12 +307,14 @@ def benchmark_session_manager(benchmark: PerformanceBenchmark, iterations: int) 
     )
 
 
-def benchmark_memory_manager(benchmark: PerformanceBenchmark, iterations: int) -> None:
+def benchmark_memory_manager(
+    benchmark: PerformanceBenchmark, iterations: int, endpoint: Optional[str] = None
+) -> None:
     """测试记忆管理器性能"""
     from agentrt.modules.memory.manager import MemoryManager
     from agentrt.types.common import MemoryLayer
 
-    api = create_mock_api()
+    api = create_api_client(endpoint)
     manager = MemoryManager(api)
 
     # 测试记忆写入
@@ -297,11 +339,13 @@ def benchmark_memory_manager(benchmark: PerformanceBenchmark, iterations: int) -
     )
 
 
-def benchmark_skill_manager(benchmark: PerformanceBenchmark, iterations: int) -> None:
+def benchmark_skill_manager(
+    benchmark: PerformanceBenchmark, iterations: int, endpoint: Optional[str] = None
+) -> None:
     """测试技能管理器性能"""
     from agentrt.modules.skill.manager import SkillManager
 
-    api = create_mock_api()
+    api = create_api_client(endpoint)
     manager = SkillManager(api)
 
     # 测试技能加载
@@ -348,6 +392,12 @@ def main():
         help="输出JSON结果文件路径"
     )
     parser.add_argument(
+        "--endpoint",
+        type=str,
+        default=None,
+        help="AgentRT 服务端点（默认读 AGENTRT_ENDPOINT）"
+    )
+    parser.add_argument(
         "--skip-modules",
         action="store_true",
         help="跳过实际模块测试 (仅测试框架)"
@@ -369,24 +419,24 @@ def main():
         print("-" * 70)
 
         try:
-            benchmark_task_manager(benchmark, args.iterations)
+            benchmark_task_manager(benchmark, args.iterations, args.endpoint)
         except Exception as e:
-            print(f"警告: TaskManager 测试失败: {e}")
+            benchmark.record_failure("TaskManager", e)
 
         try:
-            benchmark_session_manager(benchmark, args.iterations)
+            benchmark_session_manager(benchmark, args.iterations, args.endpoint)
         except Exception as e:
-            print(f"警告: SessionManager 测试失败: {e}")
+            benchmark.record_failure("SessionManager", e)
 
         try:
-            benchmark_memory_manager(benchmark, args.iterations)
+            benchmark_memory_manager(benchmark, args.iterations, args.endpoint)
         except Exception as e:
-            print(f"警告: MemoryManager 测试失败: {e}")
+            benchmark.record_failure("MemoryManager", e)
 
         try:
-            benchmark_skill_manager(benchmark, args.iterations)
+            benchmark_skill_manager(benchmark, args.iterations, args.endpoint)
         except Exception as e:
-            print(f"警告: SkillManager 测试失败: {e}")
+            benchmark.record_failure("SkillManager", e)
 
     else:
         # 仅测试框架
