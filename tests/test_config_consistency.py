@@ -34,11 +34,11 @@ MODEL_YAML = _MANAGER_DIR / "model" / "model.yaml"
 MODEL_JSON = _MANAGER_DIR / "model" / "model.json"
 AGENTRT_YAML = _MANAGER_DIR / "configs" / "agentrt.yaml"
 SECRETS_TEMPLATE = _HUB_ROOT.parent / "tools" / "scripts" / "ops" / "templates" / "secrets.env.example"
-# T5 目标 llm.py：monorepo 为 <hub>/ecosystem/agents/...；独立组装为 <assembly>/agents/...
+# T5 目标 llm_cfg.py：monorepo 为 <hub>/ecosystem/agents/...；独立组装为 <assembly>/agents/...
 ORCHESTRATION_LLM = next(
     (c for c in (
-        _HUB_ROOT / "ecosystem" / "agents" / "orchestration" / "core" / "llm.py",
-        _HUB_ROOT / "agents" / "orchestration" / "core" / "llm.py",
+        _HUB_ROOT / "ecosystem" / "agents" / "orchestration" / "core" / "llm_cfg.py",
+        _HUB_ROOT / "agents" / "orchestration" / "core" / "llm_cfg.py",
     ) if c.exists()),
     None,
 )
@@ -181,27 +181,26 @@ class TestOrchestrationKeyFallbackCoversModel:
             pytest.skip("agents 叶仓不在独立 clone 中（伞仓组装场景才断言）")
         return ORCHESTRATION_LLM
 
+    def _fallback_chain(self) -> set:
+        """读取 llm_cfg.KEY_FALLBACK_CHAIN 声明的变量集合。"""
+        llm_text = self._orchestration_llm().read_text(encoding="utf-8")
+        m = re.search(r"KEY_FALLBACK_CHAIN[^=]*=\s*\(([^)]*)\)", llm_text)
+        assert m, "llm_cfg 未定义 KEY_FALLBACK_CHAIN"
+        return set(re.findall(r'"([A-Z_]+)"', m.group(1)))
+
     def test_fallback_chain_covers_providers(self):
         model_text = MODEL_YAML.read_text(encoding="utf-8")
-        llm_text = self._orchestration_llm().read_text(encoding="utf-8")
 
         used_keys = set(re.findall(r'api_key_env:\s*"([^"]+)"', model_text))
         used_keys.discard("")
 
         compat_keys = used_keys & self.OPENAI_COMPAT_KEYS
-
-        # _resolve_api_key 内声明的 fallback 变量（顺序保持 OPENAI → DEEPSEEK → ANTHROPIC）
-        m = re.search(
-            r'for var in \(([^)]*)\)', llm_text
-        )
-        assert m, "orchestration _resolve_api_key 未定义 fallback 链"
-        chain = {v.strip().strip('"') for v in m.group(1).split(",") if v.strip()}
+        chain = self._fallback_chain()
 
         missing = compat_keys - chain
         assert not missing, \
-            f"orchestration fallback 链未覆盖 model.yaml 的 OpenAI 兼容 provider key: {missing}"
+            f"llm_cfg fallback 链未覆盖 model.yaml 的 OpenAI 兼容 provider key: {missing}"
 
     def test_deepseek_in_fallback_chain(self):
         """默认提供商 DeepSeek 的 key 变量必须在 fallback 链中。"""
-        llm_text = self._orchestration_llm().read_text(encoding="utf-8")
-        assert "DEEPSEEK_API_KEY" in llm_text
+        assert "DEEPSEEK_API_KEY" in self._fallback_chain()
