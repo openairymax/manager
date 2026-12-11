@@ -187,6 +187,11 @@
             "minimum": 0,
             "description": "Output cost per 1000 tokens in USD"
           },
+          "cached_cost_per_1k": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Cost per 1000 cached (prefix-cache hit) input tokens in USD; omitted means billed at input_cost_per_1k"
+          },
           "capabilities": {
             "type": "array",
             "items": {
