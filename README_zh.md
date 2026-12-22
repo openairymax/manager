@@ -60,7 +60,6 @@ manager/
 ├── tools/                             # 运维工具集（drift_detector、config_diff 等）
 ├── benchmark/                         # 性能基准测试（benchmark_manager.py）
 ├── tests/                             # 测试套件
-├── .github/workflows/ci.yml           # CI 流水线
 ├── .gitignore
 └── README.md                          # 本文件
 ```
@@ -198,7 +197,7 @@ python -m pytest tests/ -v
 python tools/src/schema_diff.py --help
 ```
 
-CI 定义在 `.github/workflows/ci.yml`，每次推送时运行 Schema 校验、漂移检测与测试套件。
+CI 统一收口于伞仓宿主 `agentrt/.github/workflows/leaf-ci.yml`（`ecosystem-validate` 与 `ecosystem-pytest` 作业），每次推送时运行 Schema 校验、漂移检测与测试套件。
 
 ## 许可证
 

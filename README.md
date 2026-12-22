@@ -60,7 +60,6 @@ manager/
 ├── tools/                             # Operations toolset (drift_detector, config_diff, ...)
 ├── benchmark/                         # Performance benchmarks (benchmark_manager.py)
 ├── tests/                             # Test suite
-├── .github/workflows/ci.yml           # CI pipeline
 ├── .gitignore
 └── README.md                          # This file
 ```
@@ -198,7 +197,7 @@ python -m pytest tests/ -v
 python tools/src/schema_diff.py --help
 ```
 
-CI is defined in `.github/workflows/ci.yml` and runs schema validation, drift detection and the test suite on every push.
+CI is centralized in the umbrella host `agentrt/.github/workflows/leaf-ci.yml` (`ecosystem-validate` and `ecosystem-pytest` jobs) and runs schema validation, drift detection and the test suite on every push.
 
 ## License
 

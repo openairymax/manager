@@ -2,8 +2,8 @@
 """pytest 路径引导：manager 独立叶仓自测入口。
 
 manager 是独立叶仓（可单独 clone/测试），顶层包为 `manager`。本 conftest 将
-仓库根加入 sys.path，使 `from manager.tools...` 类导入在 CI（.github/workflows/
-ci.yml 的 pytest 步骤）与本地均可用；伞仓组装场景下 ecosystem.manager 前缀
+仓库根加入 sys.path，使 `from manager.tools...` 类导入在 CI（agentrt/.github/
+workflows/leaf-ci.yml 的 ecosystem-pytest 作业）与本地均可用；伞仓组装场景下 ecosystem.manager 前缀
 由伞仓根 pytest 运行（见 ecosystem/ 聚合测试）处理。
 """
 
