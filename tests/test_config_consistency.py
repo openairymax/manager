@@ -212,3 +212,17 @@ class TestOrchestrationKeyFallbackCoversModel:
         m = re.search(r'KEY_FALLBACK_CHAIN[^=]*=\s*\(([^)]*)\)', llm_text)
         assert m, "orchestration 未声明 KEY_FALLBACK_CHAIN（key fallback 链 SSoT）"
         assert "DEEPSEEK_API_KEY" in m.group(1)
+
+
+class TestVersionSSoT:
+    """T6: manager config version must track the workload VERSION SSoT."""
+
+    def test_version_matches_workload_version(self):
+        version_file = AGENTRT_YAML.parents[3] / "VERSION"
+        if not version_file.is_file():
+            pytest.skip("VERSION file absent in standalone ecosystem checkout")
+        expected = version_file.read_text(encoding="utf-8").strip()
+        body = AGENTRT_YAML.read_text(encoding="utf-8")
+        versions = re.findall(r'^\\s*version:\\s*"([^"]+)"', body, re.M)
+        assert versions and set(versions) == {expected}, \
+            f"agentrt.yaml version {versions} != VERSION {expected}"
