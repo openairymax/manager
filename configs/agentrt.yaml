@@ -14,6 +14,7 @@ kernel:
   version: "0.1.5"
   log_level: "info"
   ipc:
+    port: 2026
     max_message_size: 65536
     shm_pool_size_mb: 128
   scheduler:
@@ -99,9 +100,10 @@ multi_agent:
 gateway:
   enabled: true
   http:
-    port: 8080
+    port: 2027
   websocket:
     enabled: true
+    port: 2028
   mcp:
     enabled: true
     enable_progress: true
