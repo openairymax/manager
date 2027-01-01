@@ -192,10 +192,14 @@ def health_check_daemon(airy_home: Path, name: str) -> Dict[str, Any]:
     candidates = daemon_socket_candidates(airy_home, name)
     sock_path = next((p for p in candidates if p.exists()), None)
     if sock_path is None:
-        # gateway_d 监听 TCP（默认 8080/8081/8082），无 unix socket：
-        # 用 TCP 端口可达性判定健康状态
+        # gateway_d 监听 TCP（SSoT 坐标 AIRY_PORT_GATEWAY_HTTP/WS），无 unix
+        # socket：用 TCP 端口可达性判定健康状态
         if name == "gateway_d":
-            port = int(os.environ.get("AIRY_GATEWAY_PORT", "8080"))
+            port = int(
+                os.environ.get("AIRY_PORT_GATEWAY_HTTP")
+                or os.environ.get("AIRY_GATEWAY_PORT")
+                or "2027"
+            )
             try:
                 with socket.create_connection(("127.0.0.1", port), timeout=1.0):
                     result["status"] = "UP"

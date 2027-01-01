@@ -23,8 +23,8 @@ environments:
       memory_limit: "512Mi"
     
     endpoints:
-      api: "http://localhost:8080"
-      metrics: "http://localhost:9090/metrics"
+      api: "http://localhost:${AIRY_PORT_GATEWAY_HTTP:-2027}"
+      metrics: "http://localhost:${AIRY_EP_METRICS_PORT:-9090}/metrics"
     
     notifications:
       slack: false

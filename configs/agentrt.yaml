@@ -14,7 +14,7 @@ kernel:
   version: "0.1.21"
   log_level: "info"
   ipc:
-    port: 2026
+    port: "${AIRY_PORT_KERNEL_IPC:-2026}"
     max_message_size: 65536
     shm_pool_size_mb: 128
   scheduler:
@@ -100,10 +100,10 @@ multi_agent:
 gateway:
   enabled: true
   http:
-    port: 2027
+    port: "${AIRY_PORT_GATEWAY_HTTP:-2027}"
   websocket:
     enabled: true
-    port: 2028
+    port: "${AIRY_PORT_GATEWAY_WS:-2028}"
   mcp:
     enabled: true
     enable_progress: true
@@ -137,7 +137,7 @@ plugins:
 observability:
   metrics:
     enabled: true
-    port: 9090
+    port: "${AIRY_EP_METRICS_PORT:-9090}"
   tracing:
     enabled: false
     exporter: "otlp"
