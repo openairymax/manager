@@ -1,10 +1,15 @@
-# agentrt.yaml — AgentRT 统一配置 (v0.1.21)
-# 所有子系统通过此文件统一配置
-# 环境变量覆盖优先级: AGENTRT_* 环境变量 > agentrt.yaml > 默认值
+# agentrt.yaml — AgentRT 统一配置根（v0.1.21，单一事实源 SSoT）
+# 安装器、打包流水线、运行时 daemon、网关与生态管理器统一消费本文件；
+# 环境变量覆盖优先级：AGENTRT_* / AIRY_* 环境变量 > agentrt.yaml > 内置默认值。
 #
 # 路径语义：${AIRY_HOME} 由 bootstrap/airy_paths_init() 展开，
 # 默认 $HOME/.airymaxrt（见 agentrt/commons/platform/platform.h）。
 # 禁止使用 /var/lib、/var/log、~/.agentrt 等遗留绝对路径（配置漂移铁律）。
+#
+# 校验契约：
+#   - 运行时严格校验：AIRY_CFG_STRICT（默认开启，AIRY_STRICT_CONFIG=0 关闭）
+#   - CI Schema 校验：.github/scripts/quality/gates/config_validator.py
+#   - 删除任一键必须启动 fail-fast；禁止静默回落默认值。
 
 version: "0.1.21"
 
@@ -43,6 +48,7 @@ kernel:
 llm:
   runtime:
     routing:
+      strategy: "cost_aware"
       fallback_chain: ["openai", "anthropic", "deepseek"]
       cost_budget_daily_usd: 10.0
     cache:
@@ -95,6 +101,11 @@ multi_agent:
   lanes:
     enabled: true
     default_isolation: "process"
+  checkpoint:
+    enabled: false
+    interval_ms: 30000
+    interval_turns: 0
+    path: "${AIRY_HOME}/data/checkpoints"
 
 # ─── 网关配置 ───
 gateway:
